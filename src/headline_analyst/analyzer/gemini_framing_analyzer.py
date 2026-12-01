@@ -1,6 +1,6 @@
 import httpx
 import datetime
-from typing import List, Optional
+from typing import Optional
 
 from .framing_analyzer import FramingAnalyzer
 from headline_analyst.utils.requests import httpx_request_with_retries
@@ -10,8 +10,8 @@ from headline_analyst.data import *
 class GeminiFramingAnalyzer(FramingAnalyzer):
     """Gemini cloud LLM for headline framing analysis"""
 
-    def __init__(self, api_key: str, model: str, url: str):
-        super().__init__(AnalysisResponse)
+    def __init__(self, api_key: str, model: str, url: str, max_concurrency: int = 5):
+        super().__init__(AnalysisResponse, max_concurrency=max_concurrency)
         self.api_key = api_key
         self.model = model
         self.client = None
@@ -27,18 +27,16 @@ class GeminiFramingAnalyzer(FramingAnalyzer):
         await self.client.aclose()
         self.client = None
 
-    async def annotate_headline(self, articles: list[Article]) -> List[Analysis]:
+    async def _generate_structured(self, prompt: str, schema: dict) -> str:
         if self.client is None:
             raise RuntimeError("Client not initialized. Use async with.")
-
-        prompt = self._build_prompt(articles)
 
         json_req = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
                 "temperature": 0.0,
                 "response_mime_type": "application/json",
-                "response_schema": self.schema,
+                "response_schema": schema,
             },
         }
 
@@ -51,6 +49,4 @@ class GeminiFramingAnalyzer(FramingAnalyzer):
             max_retries=3,
         )
 
-        raw = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-
-        return self._parse_response(raw, expected_length=len(articles))
+        return response.json()["candidates"][0]["content"]["parts"][0]["text"]
