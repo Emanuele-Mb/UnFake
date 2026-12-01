@@ -72,10 +72,14 @@ def predict_emotions(model_config: dict, articles: list[Article]) -> list[list[E
     return results
 
 
-async def llm_framing_analysis(analyzer_config: dict, articles: list[Article]):
+async def llm_framing_analysis(
+    analyzer_config: dict,
+    articles: list[Article],
+    tasks: list[str] | None = None,
+):
     llm_analyzer = create_framing_analyzer(analyzer_config)
 
     async with llm_analyzer:
-        analyses = await llm_analyzer.annotate_headline(articles)
+        analyses = await llm_analyzer.annotate_headline(articles, tasks=tasks)
 
     return analyses
