@@ -4,6 +4,7 @@ import json
 import random
 import sys
 from pathlib import Path
+from typing import Optional
 import pandas as pd
 
 VALIDATION_DIR = Path(__file__).resolve().parents[1]
@@ -15,7 +16,7 @@ from headline_analyst.data import Article, Analysis
 from headline_analyst.analyzer.framing_analysis import llm_framing_analysis
 
 BENCHMARK_CSV = VALIDATION_DIR / "datasets" / "benchmark_bias.csv"
-RESULTS_JSON = Path(__file__).resolve().parent / "results_bias.json"
+RESULTS_JSON = Path(__file__).resolve().parent / "results_mediaspin.json"
 SHUFFLE_SEED = 42
 
 RETRYABLE_MARKERS = (
@@ -82,13 +83,17 @@ def is_rate_limit_error(err: Exception) -> bool:
 async def call_with_retry(
     llm_config: dict,
     articles: list[Article],
+    tasks: Optional[list[str]] = None,
     max_retries: int = 3,
     base_delay: float = 10.0,
 ) -> list[Analysis]:
     """Run llm_framing_analysis with exponential backoff on transient server errors."""
+    active_tasks = tasks if tasks is not None else ["BIAS"]
     for attempt in range(1, max_retries + 1):
         try:
-            analyses: list[Analysis] = await llm_framing_analysis(llm_config, articles, tasks=["BIAS"])
+            analyses: list[Analysis] = await llm_framing_analysis(
+                llm_config, articles, tasks=active_tasks
+            )
             if len(analyses) != len(articles):
                 raise ValueError(
                     f"Output length mismatch: expected {len(articles)}, got {len(analyses)}"
@@ -158,13 +163,15 @@ async def evaluate_pending(
             await asyncio.sleep(pause)
 
 
-def print_metrics(results: list[dict]) -> None:
+def print_metrics(results: list[dict], category_filter: Optional[str] = None) -> None:
     """Compute and display Precision, Recall, F1, pairwise accuracy, and micro/macro averages."""
     if not results:
         print("\n[WARN] No results available to evaluate.")
         return
 
     df = pd.DataFrame(results)
+    if category_filter:
+        df = df[df["target_bias"].str.upper() == category_filter.upper()].copy()
 
     # Keep only complete pairs so partial checkpoints report unbiased pairwise metrics
     pair_counts = df.groupby("pair_id")["version"].nunique()
@@ -241,23 +248,37 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description="Run full MediaSpin validation.")
     parser.add_argument("--metrics-only", action="store_true", help="Print metrics from cached results without API calls.")
     parser.add_argument("--batch-size", type=int, default=10, help="Number of headlines per API request.")
-    parser.add_argument("--pause", type=float, default=5, help="Seconds to wait between batches.")
+    parser.add_argument("--pause", type=float, default=5.0, help="Seconds to wait between batches.")
+    parser.add_argument("--category", type=str, default=None, help="Run only a specific target_bias (e.g. ADHOMINEM).")
+    parser.add_argument("--max-pairs", type=int, default=None, help="Cap evaluation to N pairs per category.")
     args = parser.parse_args()
 
     config = load_config()
     llm_config = config["llm_framing_analyzer"]
 
-    df = pd.read_csv(BENCHMARK_CSV)
-    valid_keys = {make_row_key(r) for r in df.to_dict(orient="records")}
+    full_df = pd.read_csv(BENCHMARK_CSV)
+    valid_keys = {make_row_key(r) for r in full_df.to_dict(orient="records")}
 
     all_results = load_existing_results(valid_keys)
     done_keys = {make_row_key(r) for r in all_results}
 
-    pending_mask = [make_row_key(r) not in done_keys for r in df.to_dict(orient="records")]
-    pending_df = df[pending_mask].copy()
+    target_df = full_df.copy()
+    if args.category:
+        target_df = target_df[target_df["target_bias"].str.upper() == args.category.strip().upper()].copy()
+
+    if args.max_pairs is not None:
+        selected_pairs = []
+        for _, grp in target_df.groupby("target_bias", sort=False):
+            uniq = grp["pair_id"].drop_duplicates()
+            n_take = min(args.max_pairs, len(uniq))
+            selected_pairs.extend(uniq.sample(n=n_take, random_state=SHUFFLE_SEED).tolist())
+        target_df = target_df[target_df["pair_id"].isin(set(selected_pairs))].copy()
+
+    pending_mask = [make_row_key(r) not in done_keys for r in target_df.to_dict(orient="records")]
+    pending_df = target_df[pending_mask].copy()
 
     print(
-        f"Benchmark: {len(df)} headlines | Completed: {len(done_keys)} | "
+        f"Benchmark: {len(target_df)} headlines | Completed (total cache): {len(done_keys)} | "
         f"Remaining: {len(pending_df)} | Model: {llm_config['model']}\n"
     )
 
@@ -291,7 +312,7 @@ async def main() -> None:
         save_results(all_results)
 
     print(f"\nRaw results saved to: {RESULTS_JSON}")
-    print_metrics(all_results)
+    print_metrics(all_results, category_filter=args.category)
 
 
 if __name__ == "__main__":
