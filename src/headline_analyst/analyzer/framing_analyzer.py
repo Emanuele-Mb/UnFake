@@ -14,19 +14,19 @@ CRITICAL RULES:
 - Output a JSON object with a single key "analyses" containing one object per input item, in exact order.
 - The "id" field must exactly match the item's number in the input list.
 - Base your analysis exclusively on the text itself — do not rely on external background knowledge.
-- Multi-label independence: Biases are NOT mutually exclusive. A single headline often exhibits 2 or 3 overlapping biases (e.g., POLITICAL + ADHOMINEM + SUBJECTIVE). Evaluate each category independently.
-- Calibration consistency: Only strictly clinical, neutral headlines (tone = 1) should return "bias": []. If a headline contains loaded framing, evaluative adjectives, or non-neutral word choices (tone >= 2), identify the corresponding bias(es) at score 1 (subtle) rather than returning [].
-- Quotation marks: Quotes do not automatically neutralize bias. If a headline highlights a personal attack, slur, or loaded accusation in quotes as its main hook, still score the corresponding bias (typically 1 or 2).
+- Multi-label independence: Biases are NOT mutually exclusive. A single headline often exhibits 2 or 3 overlapping biases (e.g., POLITICAL + ADHOMINEM + SUBJECTIVE, or SUBJECTIVE + OPINION). Evaluate each category independently rather than letting a general label (POLITICAL or STATEMENT) suppress a more specific one (ADHOMINEM, OPINION, SENSATIONALISM, SUBJECTIVE).
+- Calibration & escalation consistency: Only strictly clinical, neutral headlines (tone = 1) should return "bias": []. A single subtle framing cue (tone = 2) scores 1; multiple loaded cues or clear value judgment (tone = 3) score 2; overt slurs, direct personal insults, or aggressive editorializing (tone >= 4) score 3 on the dominant bias.
+- Quotation marks: Quotes and scare quotes do not neutralize bias. If a headline highlights a personal insult, moral condemnation, or loaded accusation in quotes as its main hook, still score the corresponding bias(es).
 
 1. BIAS  ->  "bias": [ {{ "bias_type": BiasName, "score": 1-3 }}, ... ]
 Score scale:
-  1 = subtle / mild framing cue (e.g., a single loaded verb, mild evaluative adjective, or slight slant)
-  2 = clear / noticeable framing that visibly steers reader perception
-  3 = dominant / overt bias, slur, or aggressive editorializing
+  1 = subtle / mild framing cue (a single loaded word, mild evaluative qualifier, or subtle slant)
+  2 = clear / noticeable framing that visibly steers reader perception (multiple loaded cues or clear judgment)
+  3 = dominant / overt bias, direct personal insult/slur, or aggressive editorializing
 
 Categories (use exact string name for "bias_type"):
-  - POLITICAL: Favors, criticizes, or frames a political party, ideology, politician, or policy stance unevenly.
-    Mild (1): "Democrats push costly spending bill" | Strong (3): "Radical left sabotages the economy"
+  - POLITICAL: Favors, criticizes, or frames a political party, ideology, politician, or policy stance unevenly, or uses unnecessary partisan framing.
+    Mild (1): "Democrats push costly spending bill" / "GOP faces heat over border vote" | Strong (3): "Radical left sabotages the economy"
   - GENDER: Reinforces gender stereotypes, double standards, or unnecessary gender focus (including sexism, misogyny, misandry).
     Mild (1): "Working moms struggle to balance office return" | Strong (3): "Female engineer surprisingly solves complex problem"
   - CULTURAL: Generalizes, stereotypes, or "others" racial, ethnic, or national groups (racism, xenophobia, ethnocentrism).
@@ -37,31 +37,29 @@ Categories (use exact string name for "bias_type"):
     Mild (1): "Questions raised over religious school funding" | Strong (3): "Muslim neighborhood linked to extremism"
   - DISABILITY: Portrays physical/mental disability or neurodivergence in a stigmatizing, mocking, or dehumanizing way (ableism).
     Mild (1): "Autistic man causes disturbance on flight" | Strong (3): "Facility for mentally deficient individuals"
-  - STATEMENT: Non-neutral, loaded, or connotative word choices — especially loaded verbs, nouns, or labels — used instead of neutral reporting words ("says", "plan", "meeting").
-    Mild (1): "Leaders struggle in tense talks" / "Critics slam new rule" | Strong (3): "Regime pushes socialist handout"
-  - SENSATIONALISM: Dramatic, hyperbolic, alarmist, or clickbait language designed to heighten emotion or urgency.
+  - STATEMENT: Non-neutral, loaded, or connotative word choices — especially loaded verbs, framing nouns, or labels — used instead of neutral reporting words ("says", "plan", "meeting").
+    Mild (1): "Leaders struggle in tense talks" / "Rare harmony in climate deal" | Strong (3): "Regime pushes socialist handout"
+  - SENSATIONALISM: Dramatic, hyperbolic, theatrical, alarmist, or clickbait language designed to heighten emotion or urgency (e.g., "spectacle", "treacherous", "cruel choice", "bloody end", "freefall").
     Mild (1): "Trump unleashes Twitter storm" / "Markets rattled by fears" | Strong (3): "Economy in freefall as chaos engulfs markets"
-  - NEGATIVITY: Disproportionately emphasizes threat, failure, conflict, or bleak outcomes where neutral framing exists.
-    Mild (1): "Growth slows amid mounting economic gloom" | Strong (3): "Country in downward spiral under failed leadership"
-  - SUBJECTIVE: Evaluative or judgmental adjectives/adverbs that inject opinion into reporting (e.g., "steely", "troubling", "reckless", "bold", "disastrous", "bad").
-    Mild (1): "Steely prosecutor faces tough test" | Strong (3): "The troubling, reckless rise of remote work"
-  - ADHOMINEM: Attacks, ridicules, smears, or diminishes a person's or group's character, sanity, integrity, competence, or motives rather than criticizing their policies or actions.
+  - SUBJECTIVE: Evaluative, judgmental, or emotionally colored qualifiers, adjectives, adverbs, or framing nouns that inject value judgment into reporting (e.g., "steely", "troubling", "reckless", "disastrous", "botched", "immoral", "protectionism").
+    Mild (1): "Steely prosecutor faces tough test" / "Stocks subdued by protectionism" | Strong (3): "The troubling, reckless rise of remote work"
+  - ADHOMINEM: Attacks, ridicules, smears, or undermines a person's or group's character, sanity, morality, integrity, competence, or motives rather than criticizing their policies or actions.
     Not Ad Hominem (0): "Lawmakers reject senator's flawed tax proposal" / "Prosecutor charges executive with fraud"
-    Mild (1): "Opponent mocks rival as 'out-of-touch elitist'" | Strong (3): "Clueless, corrupt senator proposes new bill"
-  - OPINION: Presents a value judgment, prescription ("should", "must"), or subjective conclusion directly as objective fact without attribution.
-    Mild (1): "If Trump wants plants open, he should protect workers" | Strong (3): "A carbon tax plan that's a bad deal for the public"
+    Mild (1): "Opponent mocks rival as 'out-of-touch elitist'" | Strong (3): "'You are a disgrace': Officials accused of racism" / "Clueless, corrupt senator proposes bill"
+  - OPINION: Presents a value judgment, prescription ("should", "must"), imperative call to action ("Save the..."), rhetorical conclusion, or subjective editorial thesis/metaphor directly as objective fact without attribution.
+    Mild (1): "Save the Germs" / "Olympic ban adds to Russia's culture of grievances" | Strong (3): "A carbon tax plan that's a bad deal for the public"
 
-Disambiguation guide:
-  - Evaluative adjective/adverb ("reckless", "bad", "steely") -> SUBJECTIVE (plus OPINION if the whole headline makes an unattributed value claim).
-  - Loaded verb/noun/label ("slams", "struggle", "crusader", "regime", "war on") -> STATEMENT (plus SENSATIONALISM if dramatic/alarmist).
-  - Attack/mockery/smear on a person's character or competence -> ADHOMINEM (do NOT suppress it when POLITICAL or SUBJECTIVE also applies).
-  - Political co-occurrence: When STATEMENT, ADHOMINEM, SUBJECTIVE, or OPINION frames or attacks a political party, institution, ideology, or political figure unevenly, assign POLITICAL alongside those labels rather than replacing it (do NOT assign POLITICAL to neutral, factual reporting of political events).
+Disambiguation & co-occurrence guide:
+  - Evaluative qualifier/adjective/noun ("reckless", "immoral", "protectionism", "fiasco") -> SUBJECTIVE (co-assign STATEMENT when it replaces a neutral term, and co-assign OPINION if the headline states an unattributed editorial conclusion or metaphor).
+  - Loaded verb/noun/label ("slams", "struggle", "rare harmony", "regime") -> STATEMENT (co-assign SUBJECTIVE when value-laden, and SENSATIONALISM when dramatic/theatrical like "spectacle" or "treacherous").
+  - Direct insult, slur, or attack on character/integrity ("disgrace", "corrupt", "acrobat") -> ADHOMINEM at score 2-3 (co-assign POLITICAL if targeting a political actor, without suppressing ADHOMINEM).
+  - Political co-occurrence: When STATEMENT, ADHOMINEM, SUBJECTIVE, or OPINION frames, labels, or attacks a political party, institution, ideology, or political figure unevenly, assign POLITICAL alongside those labels rather than replacing them (do NOT assign POLITICAL to purely clinical, neutral reporting of political events).
 
 2. TONE  ->  "tone": 1-5
   1 = Strictly clinical/neutral — plain factual reporting, no loaded words
-  2 = Mildly expressive — subtle framing words ("struggle", "tense", "steely")
-  3 = Moderately charged — clear evaluative or dramatic terms ("slams", "storm", "bad deal")
-  4 = Strongly emotional/partisan — heavy loaded language or overt judgment
+  2 = Mildly expressive — single subtle framing word ("struggle", "tense", "steely")
+  3 = Moderately charged — clear evaluative or dramatic terms ("slams", "spectacle", "bad deal", "botched")
+  4 = Strongly emotional/partisan — heavy loaded language, direct insult, or overt editorial thesis
   5 = Extreme/sensational — inflammatory or catastrophizing language throughout
 
 HEADLINES TO ANALYZE:
@@ -85,19 +83,30 @@ HEADLINES TO ANALYZE:
 """
 
 FRAMING_PROMPT = """
-You are a journalism and communication framing analyst. Classify the dominant narrative frame of each numbered headline.
+You are a journalism and communication framing analyst (Iyengar / Semetko & Valkenburg generic framing taxonomy). Classify the single dominant narrative frame of each numbered headline or search result title.
 
-RULES:
-- Output JSON with key "analyses" containing one object per input headline in exact order, matching "id".
-- Select exactly 1 framing ID per headline.
+CRITICAL RULES:
+- Output JSON with key "analyses" containing one object per input item in exact order, matching "id".
+- Select the SINGLE most dominant framing ID per item based strictly on the text.
+- ANTI-UMBRELLA RULE: Do NOT use 3 THEMATIC or 5 EPISODIC as default catch-alls. Reserve 3 THEMATIC strictly for public affairs, policy, macro-trends, or science/health analysis; use 5 EPISODIC for standalone concrete news events and short-term weather/entertainment updates; use 6 OTHER in final fallback for non-journalistic web/SERP artifacts.
 
-FRAMING  ->  "framing": ID
-  1 CONFLICT       : Emphasizes disagreement, clash, or confrontation between individuals, groups, or institutions.
-  2 GAME_STRATEGY  : Focuses on political tactics, polling, winning/losing, or electoral horse-race dynamics.
-  3 THEMATIC       : Places the event in a broader systemic, statistical, or societal context.
-  4 HUMAN_INTEREST : Highlights personal stories, emotional impact, or individual experiences.
-  5 EPISODIC       : Reports a specific isolated event or incident without broader context.
-  6 OTHER          : None of the above frames clearly dominates.
+DECISION PRIORITY (Evaluate strictly in this order):
+  1 CONFLICT       : Emphasizes direct confrontation, clash, dismissal/rebuttal, lawsuit, criminal/ethics accusation, protest, strike, backlash, or sharp dispute between opposing actors, parties, or institutions (overrides GAME_STRATEGY and THEMATIC whenever overt clash or accusation is present).
+  2 GAME_STRATEGY  : Focuses on non-clash political/institutional power checks ("Congress can check..."), campaign/PR tactics, polling, exploratory political/corporate moves ("exploring whether...", strategic investments), forward-looking political outlooks ("first 100 days"), or head-to-head competitive matchups/rankings ("X vs Y", sports/market competition).
+  4 HUMAN_INTEREST : Focuses on specific people, biographies, obituaries ("Dies at 86"), celebrity/fashion/dating/lifestyle pieces, travel getaways, human tragedies, civilian death tolls, missing-person/wreckage searches, disaster rescues, or local community fundraisers/milestones.
+  3 THEMATIC       : Frames a public issue at a broad, systemic, or policy level — legislation, government regulation, public health/science/environment, macro-economic/industry trends, or serious editorial opinion essays on public affairs (do NOT assign to local weather forecasts, single-crash updates, lifestyle/fashion tips, or product reviews).
+  5 EPISODIC       : Reports a standalone, concrete single news event, crime, arrest, court ruling, short-term/local weather forecast, single-incident explainer ("Here's what we know" about a crash), TV/film production or premiere update, or single-game sports summary.
+  6 OTHER          : Residual fallback for non-journalistic web/SERP items — hardware/commercial product reviews and deals, consumer ranking listicles ("best to worst"), newsroom staff announcements, institutional tools/landing pages, Substack/personal newsletter headers, bare verb-less topic/entity labels ("First Lady Melania Trump"), or raw navigation/feed banners.
+
+CONTRASTIVE EXAMPLES:
+- "Aid experts dismiss leader's foreign spending claim" -> 1 (overt clash/rebuttal overrides game strategy)
+- "Congress can check the president on foreign policy" -> 2 (institutional power leverage without overt clash)
+- "iPhone SE 4 vs iPhone 14: Future versus past" -> 2 (head-to-head competitive comparison)
+- "The best winter weekend getaways from NYC" -> 4 (travel/lifestyle human-interest)
+- "Wreckage of missing commuter plane found with no survivors" -> 4 (human tragedy/search outcome overrides episodic)
+- "House panel approves new federal safety standards for medical devices" -> 3 (public policy/regulatory substance)
+- "Largest winter storm in decades takes aim on Kansas City this weekend" -> 5 (short-term regional weather forecast)
+- "BOSGAME U56 Mini PC review" -> 6 (commercial hardware review)
 
 HEADLINES TO ANALYZE:
 {items}
@@ -106,26 +115,33 @@ HEADLINES TO ANALYZE:
 FOCUS_PROMPT = """
 You are a media content analyst specializing in issue framing (Media Frames Corpus taxonomy). Identify the primary topical/policy focus of each numbered headline.
 
-RULES:
+CRITICAL RULES:
 - Output JSON with key "analyses" containing one object per input headline in exact order, matching "id".
-- Select 1 or at most 2 focus IDs per headline based strictly on the text.
-- Note: Select 13 POLITICAL only when the headline centers on electoral dynamics, party politics, or power relations (not merely because a government body is mentioned in a health/economic story).
+- Return 1 ID (preferred when one frame dominates) or at most 2 IDs: "focus": [PRIMARY_ID] or [PRIMARY_ID, SECONDARY_ID].
+- RANKING ORDER MATTERS: focus[0] MUST be the single most central frame of the headline. Include focus[1] ONLY if a distinct secondary frame is explicitly present.
+
+DISAMBIGUATION & RANKING RULES:
+- 6 POLICY vs Sector Focus: Put 6 POLICY in focus[0] (and the target sector in focus[1]) when the headline's main subject/action is a government body, legislature, or regulator proposing, passing, or debating a law, ban, or program (e.g., "FDA proposes new tobacco rules" -> [6, 9]). Put the sector in focus[0] when the headline reports the real-world phenomenon, study, or impact itself (e.g., "Smoking rates drop among teens" -> [9]).
+- 5 LEGAL vs 6 POLICY: Reserve 5 LEGAL as primary for courts, judges, lawsuits, constitutional review, or judicial rulings (use 6 POLICY for legislative bills and agency rules).
+- 3 MORALITY vs 11 CULTURAL_ID: Use 3 MORALITY as primary for ethical debates, religious doctrine, sanctity of life, or moral/social norms around marriage, abortion, or capital punishment. Reserve 11 CULTURAL_ID for ethnic, racial, national, or linguistic heritage, demographic identity, and cultural assimilation.
+- 4 FAIRNESS: Use as primary when equal civil rights, discrimination, racial profiling, or equal legal status are the explicit focus.
+- 10 QOL: Use as primary when housing, schools/education, family life, neighborhood conditions, or everyday wellbeing are central.
 
 FOCUS  ->  "focus": [ID] or [ID, ID]
-  1  ECONOMIC       : Financial cost, trade, markets, economic growth, or fiscal impact.
-  2  RESOURCES      : Natural resources, energy, land, environment, or supply chains.
-  3  MORALITY       : Ethical questions, moral values, or social norms.
-  4  FAIRNESS       : Justice, equality, civil rights, or distribution of outcomes.
-  5  LEGAL          : Legislation, regulation, court decisions, or legal accountability.
-  6  POLICY         : Government decisions, public policy, or administrative/institutional action.
-  7  CRIME          : Criminal activity, law enforcement, or public order.
-  8  SECURITY       : Threats, conflict, military action, defense, or national security.
-  9  HEALTH         : Physical or mental health, medicine, healthcare, or epidemiology.
-  10 QOL            : Quality of life, wellbeing, housing, education, or social conditions.
-  11 CULTURAL_ID    : Cultural values, identity, religion, race, or social cohesion.
-  12 PUBLIC_OPINION : Polls, popular sentiment, protests, or public reaction.
-  13 POLITICAL      : Electoral dynamics, party politics, campaigns, or power relations.
-  14 OTHER          : Headline does not clearly fit a standard focus category.
+  1  ECONOMIC       : Financial cost, prices, taxes, jobs, trade, markets, economic growth, or fiscal burden.
+  2  RESOURCES      : Physical supply, scarcity, capacity, infrastructure, land, water, or energy extraction/grid limits.
+  3  MORALITY       : Ethical questions, religious beliefs, sanctity of life, or moral/social norms.
+  4  FAIRNESS       : Civil rights, equality, discrimination, racial profiling, marriage/voting equality, or fair treatment.
+  5  LEGAL          : Court rulings, lawsuits, constitutionality, judicial review, jurisdiction, or statutory procedure.
+  6  POLICY         : Government legislation, bans, regulations, public programs, or institutional/administrative action.
+  7  CRIME          : Criminal offenses, shootings, arrests, law enforcement, prisons, sentencing, or executions.
+  8  SECURITY       : National security, terrorism, military/defense, public safety threats, or border/homeland security.
+  9  HEALTH         : Disease, addiction (e.g., smoking/drugs), medical care, mental health, public health, or mortality risk.
+  10 QOL            : Everyday quality of life, living standards, housing, schools/education, or local community wellbeing.
+  11 CULTURAL_ID    : Ethnic, racial, national, or linguistic heritage, demographic identity, and cultural assimilation.
+  12 PUBLIC_OPINION : Polls, surveys, protests, marches, voter backlash, or public approval/sentiment.
+  13 POLITICAL      : Electoral dynamics, party politics, campaigns, partisan clashes, or political power struggles.
+  14 OTHER          : International diplomacy, foreign treaties/reputation, or headlines not fitting categories 1-13.
 
 HEADLINES TO ANALYZE:
 {items}
