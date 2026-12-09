@@ -1,6 +1,33 @@
 import { state } from './state.js';
 import { DOM, showSkeletons, buildFilters, renderResults, resetFeedbackForm } from './ui.js';
-import { esc } from './config.js';
+
+function normalizeCharacterRoles(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+    .map(item => ({
+        entity: String(item.entity || item.name || "").trim(),
+                  role:   String(item.role || "NEUTRAL").trim().toUpperCase(),
+    }))
+    .filter(item => item.entity.length > 0);
+}
+
+function normalizeStance(raw) {
+    if (raw && typeof raw === "object") {
+        return {
+            target:     String(raw.target || "").trim(),
+            stance:     String(raw.stance || "NEUTRAL").trim().toUpperCase(),
+            attributed: Boolean(raw.attributed),
+        };
+    }
+    if (typeof raw === "string" && raw.trim()) {
+        return {
+            target:     "",
+            stance:     raw.trim().toUpperCase(),
+            attributed: false,
+        };
+    }
+    return { target: "", stance: "NEUTRAL", attributed: false };
+}
 
 export async function handleSearch(query, country = "US", engine = "duckduckgo") {
     if (!query.trim()) return;
@@ -15,8 +42,8 @@ export async function handleSearch(query, country = "US", engine = "duckduckgo")
 
     if (DOM.searchSection) DOM.searchSection.style.display  = "none";
     if (DOM.resultsSection) DOM.resultsSection.style.display = "block";
-    if (DOM.queryLabel) DOM.queryLabel.textContent       = `"${query}"`;
-    if (DOM.inlineSearchInput) DOM.inlineSearchInput.value = query;
+    if (DOM.queryLabel) DOM.queryLabel.textContent           = `"${query}"`;
+    if (DOM.inlineSearchInput) DOM.inlineSearchInput.value   = query;
 
     const inlineCountry = document.getElementById("inline-country-select");
     const mainCountry = document.getElementById("main-country-select");
@@ -40,19 +67,19 @@ export async function handleSearch(query, country = "US", engine = "duckduckgo")
         const data = await res.json();
 
         state.allArticles = (data.articles || []).map((a, i) => ({
-            id:             a.url || String(i),
-                                                                 headline:       a.title || a.headline || "No Title",
-                                                                 source:         a.source || "Unknown Source",
-                                                                 sentiment:      Array.isArray(a.sentiment) ? a.sentiment : [a.sentiment || "NEUTRAL"],
-                                                                 actors:         a.actors    || [],
-                                                                 frame:          a.frame     || "OTHER",
-                                                                 biases:         a.biases    || {},
-                                                                 focuses:        a.focuses || a.focus || [],
-                                                                 genre:          a.genre     || "OTHER",
-                                                                 tone_intensity: a.tone_intensity || 3,
-                                                                 firstWord:      a.firstWord || a.key_phrase || "",
-                                                                 url:            a.url       || null,
-                                                                 description:    a.description || "",
+            id:              a.url || String(i),
+                                                                 headline:        a.title || a.headline || "No Title",
+                                                                 source:          a.source || "Unknown Source",
+                                                                 sentiment:       Array.isArray(a.sentiment) ? a.sentiment : [a.sentiment || "NEUTRAL"],
+                                                                 character_roles: normalizeCharacterRoles(a.character_roles || a.actors || []),
+                                                                 frame:           a.frame || "OTHER",
+                                                                 biases:          a.biases || {},
+                                                                 focuses:         a.focuses || a.focus || [],
+                                                                 stance:          normalizeStance(a.stance),
+                                                                 tone_intensity:  a.tone_intensity || 1,
+                                                                 firstWord:       a.firstWord || a.key_phrase || "",
+                                                                 url:             a.url || null,
+                                                                 description:     a.description || "",
         }));
 
         state.selectedSources = [...new Set(state.allArticles.map(a => a.source))];
@@ -101,7 +128,7 @@ export async function loadTrending() {
             chip.addEventListener("click", () => handleSearch(t.event_query));
             list.appendChild(chip);
         });
-    } catch(e) {
+    } catch (e) {
         // Analytics non disponibili
     }
 }

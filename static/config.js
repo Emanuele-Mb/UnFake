@@ -11,40 +11,39 @@ export const ICONS = {
 export const TAG_TOOLTIPS = {
     frame: {
         CONFLICT:       "Presents opposing actors, forces, or interpretations in tension.",
-        GAME_STRATEGY:  "Focuses on actors pursuing goals, gaining advantage, or mobilizing support",
+        GAME_STRATEGY:  "Focuses on actors pursuing goals, gaining advantage, or mobilizing support.",
         THEMATIC:       "Centers on a broader social/political issue or systemic concern.",
         HUMAN_INTEREST: "Tells the story through the personal experience of individuals directly affected by the issue.",
         EPISODIC:       "Presents a specific event as an isolated occurrence without connecting it to wider trends or causes.",
         OTHER:          "Headline does not fit any of the generic framing categories.",
     },
-    genre: {
-        INFORMATIVE:    "Straightforward reporting of facts and events with minimal interpretation.",
-        INVESTIGATIVE:  "Aims to expose hidden truths or systemic issues.",
-        ANALYTIC:       "Explains causes, context, or implications beyond the immediate surface facts.",
-        EDITORIAL:      "Persuasive, opinion-driven piece that expresses a viewpoint, argument, or endorsement.",
-        ENTERTAINMENT:  "Lifestyle, culture, soft news primarily aimed at engaging or amusing the audience.",
-        OTHER:          "Headline does not clearly fit a standard category for the genre/intent.",
+    stance: {
+        FAVOR:   "Supports, praises, endorses, defends, or frames the main target positively.",
+        AGAINST: "Opposes, criticizes, attacks, warns against, or frames the main target negatively.",
+        NEUTRAL: "Straight factual reporting, balanced coverage, or open question without taking a side.",
     },
     focus: {
         ECONOMIC:       "Framed around financial cost, trade, economic growth, or fiscal impact.",
         RESOURCES:      "Centered on natural resources, energy, land, or supply chains.",
         MORALITY:       "Raises ethical questions, values, or moral judgements.",
         FAIRNESS:       "Concerns justice, equality, rights, or distribution of outcomes.",
-        LEGAL:          "Involves legislation, regulation, court decisions, or legal accountability.",
-        POLICY:         "Discusses government decisions, public policy, or institutional action.",
+        LEGAL:          "Involves courts, judges, lawsuits, constitutional review, or judicial rulings.",
+        POLICY:         "Discusses government legislation, bans, regulations, or public programs.",
         CRIME:          "Relates to criminal activity, law enforcement, or public order.",
         SECURITY:       "Covers threats, conflict, military action, or national security.",
         HEALTH:         "Focuses on physical or mental health, medicine, or epidemiology.",
         QOL:            "Addresses quality of life, wellbeing, housing, or social conditions.",
-        CULTURAL_ID:    "Touches on cultural values, identity, religion, or social cohesion.",
-        PUBLIC_OPINION: "Highlights polls, popular sentiment, or public reaction.",
+        CULTURAL_ID:    "Touches on ethnic, racial, national, or linguistic heritage and cultural identity.",
+        PUBLIC_OPINION: "Highlights polls, protests, popular sentiment, or public reaction.",
         POLITICAL:      "Centers on electoral dynamics, party politics, or power relations.",
-        OTHER:          "Headline does not clearly fit a standard category for focus.",
+        OTHER:          "International diplomacy, foreign treaties, or topics outside categories 1–13.",
     },
-    agency: {
-        ACTIVE:     "Directly driving or performing the actions described in the headline.",
-        PASSIVE:    "Affected by events but not the initiator of the actions.",
-        MENTIONNED: "Referenced in the headline but not central to the described action.",
+    character_role: {
+        HERO:        "Portrayed as solving a crisis, protecting others, showing courage, or taking morally praised action.",
+        VILLAIN:     "Portrayed as causing harm, threatening stability, attacking, abusing power, or deserving blame.",
+        VICTIM:      "Portrayed as suffering harm, loss, displacement, injustice, or direct threat.",
+        BENEFICIARY: "Portrayed as receiving relief, gains, protection, funding, or positive outcomes.",
+        NEUTRAL:     "Mentioned factually (official action, statement, talks, or context) without moral framing.",
     },
     bias: {
         POLITICAL:      "Favors or disparages a political group, party, or ideology.",
@@ -53,13 +52,13 @@ export const TAG_TOOLTIPS = {
         AGE:            "Stereotypes or dismisses individuals based on their age group.",
         RELIGION:       "Portrays a religious group or belief system in a skewed way.",
         DISABILITY:     "Uses language that stigmatizes or misrepresents people with disabilities.",
-        STATEMENT:      "Presents an unverified claim or allegation as established fact.",
+        STATEMENT:      "Uses non-neutral, loaded, or connotative verbs, nouns, or labels instead of neutral reporting words.",
         OMISSION:       "Leaves out key context or facts that would change the reader's interpretation.",
         SENSATIONALISM: "Uses exaggerated or dramatic language to provoke a strong emotional reaction.",
         NEGATIVITY:     "Disproportionately emphasizes negative aspects while ignoring positives.",
-        SUBJECTIVE:     "Injects personal opinion or value-laden language into what should be neutral reporting.",
-        ADHOMINEM:      "Attacks a person's character rather than addressing the substance of the issue.",
-        OPINION:        "Presents an editorial opinion or judgement as if it were objective reporting.",
+        SUBJECTIVE:     "Injects evaluative, judgmental, or emotionally colored qualifiers into reporting.",
+        ADHOMINEM:      "Attacks a person's character or integrity rather than addressing their policies or actions.",
+        OPINION:        "Presents an editorial opinion, prescription, or value judgement as objective fact.",
     },
 };
 
@@ -73,6 +72,12 @@ export const TONE_INTENSITY_TOOLTIP =
 
         export function esc(str) {
             return String(str || "")
-            .replace(/&/g,"&amp;").replace(/</g,"&lt;")
-            .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        export function escapeRegex(str) {
+            return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         }

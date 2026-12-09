@@ -37,10 +37,21 @@ BiasName = Literal[
 ]
 
 
-class Agency(Enum):
-    PASSIVE = 1
-    ACTIVE = 2
-    MENTIONNED = 3
+class CharacterRole(Enum):
+    HERO = 1
+    VILLAIN = 2
+    VICTIM = 3
+    BENEFICIARY = 4
+    NEUTRAL = 5
+
+
+CharacterRoleName = Literal[
+    "HERO",
+    "VILLAIN",
+    "VICTIM",
+    "BENEFICIARY",
+    "NEUTRAL",
+]
 
 
 class GenericFraming(Enum):
@@ -69,13 +80,17 @@ class Focus(Enum):
     OTHER = 14
 
 
-class Genre(Enum):
-    INFORMATIVE = 1
-    INVESTIGATIVE = 2
-    ANALYTIC = 3
-    EDITORIAL = 4
-    ENTERTAINMENT = 5
-    OTHER = 6
+class Stance(Enum):
+    FAVOR = 1
+    AGAINST = 2
+    NEUTRAL = 3
+
+
+StanceName = Literal[
+    "FAVOR",
+    "AGAINST",
+    "NEUTRAL",
+]
 
 
 class EmotionsEnum(Enum):
@@ -129,12 +144,27 @@ class Article:
 
 
 @dataclass(frozen=True)
-class Entity:
-    name: str
-    role: Agency
+class CharacterRoleItem:
+    entity: str
+    role: CharacterRole
 
     def __str__(self):
-        return f"{self.name}, role='{self.role.name}'"
+        return f"{self.entity} [{self.role.name}]"
+
+    def __repr__(self):
+        return self.__str__()
+
+
+@dataclass(frozen=True)
+class StanceAnalysis:
+    target: str
+    stance: Stance
+    attributed: bool = False
+
+    def __str__(self):
+        attr = " (attributed)" if self.attributed else ""
+        target_str = f" -> '{self.target}'" if self.target else ""
+        return f"{self.stance.name}{target_str}{attr}"
 
     def __repr__(self):
         return self.__str__()
@@ -156,10 +186,10 @@ class Emotion:
 class Analysis:
     headline_index: int
     biases: Dict[Bias, int]
-    agencies: List[Entity]
+    character_roles: List[CharacterRoleItem]
     frame: GenericFraming
     focus: List[Focus]
-    genre: Genre
+    stance: StanceAnalysis
     tone_intensity: int
     emotions: List[Emotion] = field(default_factory=list)
 
@@ -167,15 +197,43 @@ class Analysis:
     def _parse_bias_key(cls, raw_key) -> Bias | None:
         if isinstance(raw_key, Bias):
             return raw_key
-        if isinstance(raw_key, int) and 1 <= raw_key <= 13:
+        if isinstance(raw_key, int) and 1 <= raw_key <= len(Bias):
             return Bias(raw_key)
         if isinstance(raw_key, str):
             cleaned = raw_key.strip().upper()
-            if cleaned.isdigit() and 1 <= int(cleaned) <= 13:
+            if cleaned.isdigit() and 1 <= int(cleaned) <= len(Bias):
                 return Bias(int(cleaned))
             if cleaned in Bias.__members__:
                 return Bias[cleaned]
         return None
+
+    @classmethod
+    def _parse_character_role(cls, raw_role) -> CharacterRole:
+        if isinstance(raw_role, CharacterRole):
+            return raw_role
+        if isinstance(raw_role, int) and 1 <= raw_role <= len(CharacterRole):
+            return CharacterRole(raw_role)
+        if isinstance(raw_role, str):
+            cleaned = raw_role.strip().upper()
+            if cleaned.isdigit() and 1 <= int(cleaned) <= len(CharacterRole):
+                return CharacterRole(int(cleaned))
+            if cleaned in CharacterRole.__members__:
+                return CharacterRole[cleaned]
+        return CharacterRole.NEUTRAL
+
+    @classmethod
+    def _parse_stance(cls, raw_stance) -> Stance:
+        if isinstance(raw_stance, Stance):
+            return raw_stance
+        if isinstance(raw_stance, int) and 1 <= raw_stance <= len(Stance):
+            return Stance(raw_stance)
+        if isinstance(raw_stance, str):
+            cleaned = raw_stance.strip().upper()
+            if cleaned.isdigit() and 1 <= int(cleaned) <= len(Stance):
+                return Stance(int(cleaned))
+            if cleaned in Stance.__members__:
+                return Stance[cleaned]
+        return Stance.NEUTRAL
 
     @classmethod
     def from_json(cls, data: dict):
@@ -195,16 +253,32 @@ class Analysis:
                 if b_enum is not None:
                     biases[b_enum] = int(item["score"])
 
+        character_roles = [
+            CharacterRoleItem(
+                entity=str(r.get("entity", "")).strip(),
+                role=cls._parse_character_role(r.get("role")),
+            )
+            for r in data.get("character_roles", [])
+            if str(r.get("entity", "")).strip()
+        ]
+
+        raw_stance = data.get("stance") or {}
+        if isinstance(raw_stance, dict):
+            stance_obj = StanceAnalysis(
+                target=str(raw_stance.get("target", "")).strip(),
+                stance=cls._parse_stance(raw_stance.get("stance")),
+                attributed=bool(raw_stance.get("attributed", False)),
+            )
+        else:
+            stance_obj = StanceAnalysis(target="", stance=Stance.NEUTRAL, attributed=False)
+
         return cls(
             headline_index=data["id"],
             biases=biases,
-            agencies=[
-                Entity(name=a["name"], role=Agency(a["role"]))
-                for a in data["agency"]
-            ],
+            character_roles=character_roles,
             frame=GenericFraming(data["framing"]),
             focus=[Focus(int(k)) for k in data["focus"]],
-            genre=Genre(data["genre"]),
+            stance=stance_obj,
             tone_intensity=data["tone"],
             emotions=[],
         )
@@ -217,18 +291,35 @@ class BiasModel(BaseModel):
     score: int = Field(description="Intensity score (1: subtle/mild, 2: noticeable, 3: dominant)")
 
 
-class AgencyModel(BaseModel):
-    name: str = Field(description="Name of the entity detected")
-    role: int = Field(description="Agency Enum ID (1: Passive, 2: Active, 3: Mentioned)")
+class CharacterRoleModel(BaseModel):
+    entity: str = Field(description="Name of the key actor or entity detected in the headline")
+    role: CharacterRoleName = Field(
+        description="Narrative Policy Framework role: HERO, VILLAIN, VICTIM, BENEFICIARY, or NEUTRAL"
+    )
+
+
+class StanceModel(BaseModel):
+    target: str = Field(
+        description="Main subject, policy, entity, or event evaluated in the headline (1-5 words)"
+    )
+    stance: StanceName = Field(description="Headline stance toward the target: FAVOR, AGAINST, or NEUTRAL")
+    attributed: bool = Field(
+        description="True if FAVOR/AGAINST stance is explicitly attributed to a cited/quoted third party; False otherwise"
+    )
 
 
 class AnalysisItem(BaseModel):
     id: int = Field(description="The index of the headline")
-    bias: List[BiasModel] = Field(description="List of detected biases and scores (1-3). Empty [] only if strictly neutral.")
-    agency: List[AgencyModel]
+    bias: List[BiasModel] = Field(
+        description="List of detected biases and scores (1-3). Empty [] only if strictly neutral."
+    )
+    character_roles: List[CharacterRoleModel] = Field(
+        description="List of max 4 key entities and their narrative roles.",
+        max_length=4,
+    )
     framing: int = Field(description="GenericFraming Enum ID (1-6)")
     focus: List[int] = Field(description="List of max 2 Focus IDs (1-14)", max_length=2)
-    genre: int = Field(description="Genre Enum ID (1-6)")
+    stance: StanceModel = Field(description="Target and stance polarity of the headline")
     tone: int = Field(description="Tone intensity score 1-5")
 
     @field_validator("focus", mode="before")
@@ -236,6 +327,13 @@ class AnalysisItem(BaseModel):
     def truncate_focus(cls, v):
         if isinstance(v, list) and len(v) > 2:
             return v[:2]
+        return v
+
+    @field_validator("character_roles", mode="before")
+    @classmethod
+    def truncate_character_roles(cls, v):
+        if isinstance(v, list) and len(v) > 4:
+            return v[:4]
         return v
 
 

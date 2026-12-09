@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 import asyncio
 
 from headline_analyst.utils.config_loader import load_config
@@ -15,19 +15,21 @@ def print_analyses(analyses: List[Analysis], articles: List[Article]):
         if article:
             print(f"    Headline : {article.title}")
 
-        print(f"    Frame  : {analysis.frame.name}")
-        print(f"    Genre  : {analysis.genre.name}")
-        print(f"    Focus  : {', '.join(f.name for f in analysis.focus) or '—'}")
-        print(f"    Tone   : {analysis.tone_intensity}/5")
+        print(f"    Frame    : {analysis.frame.name}")
+        print(f"    Stance   : {analysis.stance}")
+        print(f"    Focus    : {', '.join(f.name for f in analysis.focus) or '—'}")
+        print(f"    Tone     : {analysis.tone_intensity}/5")
 
         if analysis.biases:
-            print(f"    Biases : {', '.join(f'{b.name} ({s}/3)' for b, s in analysis.biases.items())}")
+            print(f"    Biases   : {', '.join(f'{b.name} ({s}/3)' for b, s in analysis.biases.items())}")
         else:
-            print(f"    Biases : none")
+            print("    Biases   : none")
 
-        if analysis.agencies:
-            entities = ', '.join(f"{e.name} [{e.role.name}]" for e in analysis.agencies)
-            print(f"    Entities: {entities}")
+        if analysis.character_roles:
+            roles_str = ", ".join(f"{r.entity} [{r.role.name}]" for r in analysis.character_roles)
+            print(f"    Roles    : {roles_str}")
+        else:
+            print("    Roles    : none")
 
         if analysis.emotions:
             emotions_str = " / ".join([f"{e.label.name} ({e.score:.2f})" for e in analysis.emotions])
@@ -40,13 +42,14 @@ async def analyze_headlines(
     articles: List[Article],
     useEmotionClassifier: bool = True,
     verbose: bool = False,
+    tasks: Optional[List[str]] = None,
 ) -> List[Analysis]:
     config = load_config()
 
     llm_config = config["llm_framing_analyzer"]
     emotions_config = config["hf_emotions_detector"]
 
-    llm_task = llm_framing_analysis(llm_config, articles)
+    llm_task = llm_framing_analysis(llm_config, articles, tasks=tasks)
     emotions_task = (
         asyncio.to_thread(predict_emotions, emotions_config, articles)
         if useEmotionClassifier

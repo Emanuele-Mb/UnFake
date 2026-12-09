@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { ICONS, TAG_TOOLTIPS, TONE_INTENSITY_TOOLTIP, tagTooltip, esc } from './config.js';
+import { ICONS, TONE_INTENSITY_TOOLTIP, tagTooltip, esc, escapeRegex } from './config.js';
 import { renderCharts } from './charts.js';
 
 export const DOM = {
@@ -50,7 +50,7 @@ export function buildFilters() {
             renderResults();
         } catch (err) {
             console.warn("Chart.js ha bloccato il render. Resetto la vista.", err);
-            if (DOM.headlinesList) DOM.headlinesList.innerHTML = `<p style="padding: 20px; color: #666;">Nessuna fonte selezionata. Seleziona una fonte a sinistra.</p>`;
+            if (DOM.headlinesList) DOM.headlinesList.innerHTML = `<p style="padding: 20px; color: #666;">No sources selected. Select a source on the left.</p>`;
             if (DOM.headlinesCount) DOM.headlinesCount.textContent = "Headlines (0)";
         }
         buildFilters();
@@ -161,7 +161,6 @@ export function buildFilters() {
 
     columnsContainer.appendChild(renderCategoryColumn(traditionalSources, "Traditional"));
     columnsContainer.appendChild(renderCategoryColumn(webSources, "New Media"));
-
     DOM.sourceFilters.appendChild(columnsContainer);
 
     const emotionsSet = new Set();
@@ -228,7 +227,39 @@ export function renderResults() {
     if (DOM.analysisCol) DOM.analysisCol.style.display = "flex";
     filtered.forEach(article => DOM.headlinesList.appendChild(buildCard(article)));
     renderCharts(filtered);
-    renderActors(filtered);
+    renderCharacterRoles(filtered);
+    renderBiases(filtered);
+}
+
+function roleClass(role) {
+    const key = (role || "NEUTRAL").toLowerCase();
+    return ["hero", "villain", "victim", "beneficiary", "neutral"].includes(key) ? key : "neutral";
+}
+
+function buildStanceTag(stanceObj) {
+    const stance = (stanceObj?.stance || "NEUTRAL").toUpperCase();
+    const target = stanceObj?.target || "";
+    const attributed = Boolean(stanceObj?.attributed);
+
+    const stanceSlug = ["favor", "against", "neutral"].includes(stance.toLowerCase())
+    ? stance.toLowerCase()
+    : "neutral";
+
+    const baseTip = tagTooltip("stance", stance);
+    const fullTip = attributed
+    ? `${baseTip} Attributed to a cited/quoted third party rather than asserted directly by the outlet.`
+    : baseTip;
+
+    const targetPart = target ? ` → “${esc(target)}”` : "";
+    const citedBadge = attributed ? `<span class="stance-cited-badge">cited</span>` : "";
+
+    return `
+    <span class="analysis-tag tag-stance-${stanceSlug}">
+    <span class="tooltip-wrapper" data-tooltip="${esc(fullTip)}">
+    Stance: ${esc(stance)}${targetPart}
+    </span>
+    ${citedBadge}
+    </span>`;
 }
 
 export function buildCard(article) {
@@ -245,24 +276,31 @@ export function buildCard(article) {
     const displaySentiment = Array.isArray(article.sentiment) ? article.sentiment.join(" / ") : article.sentiment;
 
     let headlineHTML = esc(article.headline);
-    const headlineLower = article.headline.toLowerCase();
+    const roles = article.character_roles || [];
 
-    article.actors.forEach(actor => {
-        const actorLower = actor.name.toLowerCase();
-        const actorIndex = headlineLower.indexOf(actorLower);
-
-        if (actorIndex !== -1) {
-            const actorText = article.headline.substring(actorIndex, actorIndex + actor.name.length);
-            headlineHTML = headlineHTML.replace(
-                new RegExp(`\\b${esc(actorText)}\\b`, 'gi'),
-                                                `<mark class="headline-highlight">${esc(actorText)}</mark>`
-            );
-        }
+    // Highlight entities inside headline (longest first to avoid partial overlap)
+    const sortedRoles = [...roles].sort((a, b) => b.entity.length - a.entity.length);
+    sortedRoles.forEach(item => {
+        const escapedEntity = esc(item.entity);
+        if (!escapedEntity) return;
+        const regex = new RegExp(`(?<!<[^>]*)\\b(${escapeRegex(escapedEntity)})\\b`, "i");
+        const slug = roleClass(item.role);
+        headlineHTML = headlineHTML.replace(
+            regex,
+            `<mark class="headline-highlight headline-highlight-${slug}">$1</mark>`
+        );
     });
 
-    const actorTags = article.actors.map(a =>
-    `<span class="actor-tag">${esc(a.name)} <em class="actor-role"><span class="tooltip-wrapper" data-tooltip="${esc(tagTooltip('agency', a.role))}">${esc(a.role)}</span></em></span>`
-    ).join("");
+    const roleTags = roles.map(r => {
+        const slug = roleClass(r.role);
+        return `
+        <span class="actor-tag role-tag-${slug}">
+        ${esc(r.entity)}
+        <em class="role-badge role-badge-${slug}">
+        <span class="tooltip-wrapper" data-tooltip="${esc(tagTooltip('character_role', r.role))}">${esc(r.role)}</span>
+        </em>
+        </span>`;
+    }).join("");
 
     const rawFocus = article.focuses || article.focus || [];
     const focusList = Array.isArray(rawFocus) ? rawFocus : [rawFocus];
@@ -290,23 +328,19 @@ export function buildCard(article) {
     <div class="analysis-tags">
     <span class="analysis-tag tag-frame">
     <span class="tooltip-wrapper" data-tooltip="${esc(tagTooltip('frame', article.frame))}">
-    Frame: ${esc(article.frame)}
+    Frame: ${esc(String(article.frame).replace(/_/g, " "))}
     </span>
     </span>
-    <span class="analysis-tag tag-genre">
-    <span class="tooltip-wrapper" data-tooltip="${esc(tagTooltip('genre', article.genre))}">
-    Genre: ${esc(article.genre)}
-    </span>
-    </span>
+    ${buildStanceTag(article.stance)}
     </div>
 
     <div class="card-meta">
     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 8px; width: 100%;">
-    ${article.actors.length > 0 ? `
+    ${roles.length > 0 ? `
         <div class="meta-actors" style="margin: 0; display: inline-flex; align-items: center;">
         ${ICONS.tags}
-        <div class="actor-tags" style="display: flex; gap: 4px; flex-wrap: wrap; margin-left: 6px;">
-        ${actorTags}
+        <div class="actor-tags" style="display: flex; gap: 6px; flex-wrap: wrap; margin-left: 6px;">
+        ${roleTags}
         </div>
         </div>` : ""}
 
@@ -328,8 +362,7 @@ export function buildCard(article) {
 }
 
 export function buildStarRating(article) {
-    const intensity = article.tone_intensity || 3;
-
+    const intensity = article.tone_intensity || 1;
     const colors = {
         1: "#10b981",
         2: "#84cc16",
@@ -368,25 +401,70 @@ export function buildBiasTags(biasesObj) {
         }
 
         return `
-        <span style="display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 12px; background-color: ${color}15; color: ${color}; font-size: 12px; font-weight: 600; border: 1px solid ${color}30;">
+        <span class="tooltip-wrapper" data-tooltip="${esc(tagTooltip('bias', bias))}" style="display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 12px; background-color: ${color}15; color: ${color}; font-size: 12px; font-weight: 600; border: 1px solid ${color}30;">
         ${esc(bias)} <span style="opacity: 0.7; margin-left: 4px; font-size: 10px;">(${intensityLabel})</span>
         </span>`;
     }).join('');
 }
 
-export function renderActors(articles) {
-    const counts = {};
-    articles.forEach(a => a.actors.forEach(actor => {
-        const key = actor.name || actor;
-        counts[key] = (counts[key] || 0) + 1;
-    }));
-    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+export function renderCharacterRoles(articles) {
+    const entityStats = {};
 
-    const listEl = document.getElementById("actors-list");
+    articles.forEach(a => (a.character_roles || []).forEach(item => {
+        const key = item.entity;
+        if (!key) return;
+        if (!entityStats[key]) {
+            entityStats[key] = { total: 0, roles: {} };
+        }
+        entityStats[key].total++;
+        const r = item.role || "NEUTRAL";
+        entityStats[key].roles[r] = (entityStats[key].roles[r] || 0) + 1;
+    }));
+
+    const top = Object.entries(entityStats)
+    .sort((a, b) => b[1].total - a[1].total)
+    .slice(0, 6);
+
+    const listEl = document.getElementById("roles-list");
     if (listEl) {
         listEl.innerHTML = top.length > 0
-        ? top.map(([actor, count]) => `<div class="actor-chip">${esc(actor)}<span class="actor-chip-count">${count}</span></div>`).join("")
-        : `<p style="font-size:.85rem;color:var(--text-400)">No actors identified yet.</p>`;
+        ? top.map(([entity, stats]) => {
+            // Prefer non-neutral dominant role if tied, otherwise highest count
+            const dominantRole = Object.entries(stats.roles)
+            .sort((a, b) => b[1] - a[1] || (a[0] === "NEUTRAL" ? 1 : -1))[0][0];
+            const slug = roleClass(dominantRole);
+            return `
+            <div class="actor-chip">
+            <span>${esc(entity)}</span>
+            <span class="role-badge role-badge-${slug}">${esc(dominantRole)}</span>
+            <span class="actor-chip-count">${stats.total}</span>
+            </div>`;
+        }).join("")
+        : `<p style="font-size:.85rem;color:var(--text-400)">No narrative roles identified yet.</p>`;
+    }
+}
+
+export function renderBiases(articles) {
+    const counts = {};
+    articles.forEach(a => {
+        Object.keys(a.biases || {}).forEach(b => {
+            counts[b] = (counts[b] || 0) + 1;
+        });
+    });
+
+    const top = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
+
+    const listEl = document.getElementById("biases-list");
+    if (listEl) {
+        listEl.innerHTML = top.length > 0
+        ? top.map(([bias, count]) => `
+        <div class="actor-chip">
+        <span>${esc(bias)}</span>
+        <span class="actor-chip-count">${count}</span>
+        </div>`).join("")
+        : `<p style="font-size:.85rem;color:var(--text-400)">No biases detected.</p>`;
     }
 }
 

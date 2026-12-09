@@ -648,3 +648,49 @@ border: 1px solid #85B7EB;
 z-index: 10;
 position: relative;
 }
+
+/* --- Stance Tags --- */
+.tag-stance-favor   { color: #047857; background: #ecfdf5; border-color: #6ee7b7; display: inline-flex; align-items: center; gap: 6px; }
+.tag-stance-against { color: #be123c; background: #fff1f2; border-color: #fda4af; display: inline-flex; align-items: center; gap: 6px; }
+.tag-stance-neutral { color: #334155; background: #f1f5f9; border-color: #cbd5e1; display: inline-flex; align-items: center; gap: 6px; }
+
+.stance-cited-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+/* --- Character Roles (NPF) --- */
+.actor-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.role-badge {
+  font-style: normal;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.role-badge-hero        { color: #047857; background: #d1fae5; }
+.role-badge-villain     { color: #be123c; background: #ffe4e6; }
+.role-badge-victim      { color: #b45309; background: #fef3c7; }
+.role-badge-beneficiary { color: #1d4ed8; background: #dbeafe; }
+.role-badge-neutral     { color: #475569; background: #e2e8f0; }
+
+/* --- Headline highlights coordinated by NPF role --- */
+.headline-highlight-hero        { color: #047857; background: #ecfdf5; }
+.headline-highlight-villain     { color: #be123c; background: #fff1f2; }
+.headline-highlight-victim      { color: #b45309; background: #fffbeb; }
+.headline-highlight-beneficiary { color: #1d4ed8; background: #eff6ff; }
+.headline-highlight-neutral     { color: var(--indigo-600); background: var(--indigo-50); }

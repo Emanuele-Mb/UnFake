@@ -5,7 +5,7 @@ export const state = {
     selectedSentiments: ["positive", "neutral", "negative"],
     feedbackRating: null,
     pieChart: null,
-    genreChart: null,
+    stanceChart: null,
     barChart: null,
-    secondaryEmotionChart: null
+    secondaryEmotionChart: null,
 };

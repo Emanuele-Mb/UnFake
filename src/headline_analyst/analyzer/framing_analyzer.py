@@ -66,17 +66,29 @@ HEADLINES TO ANALYZE:
 {items}
 """
 
-AGENCY_PROMPT = """
-You are a syntactic and semantic role analyst. For each numbered headline, extract all named and unnamed entities (persons, groups, organizations, institutions, nations, key grammatical subjects) and classify their agency role.
+CHARACTER_ROLES_PROMPT = """
+You are a computational narrative analyst specializing in the Narrative Policy Framework (NPF). For each numbered headline, extract the key actors/entities (up to 4: persons, groups, institutions, organizations, or nations) and classify the narrative role assigned to each by the headline's framing.
 
-RULES:
+CRITICAL RULES:
 - Output JSON with key "analyses" containing one object per input headline in exact order, matching "id".
-- Base your extraction strictly on the text.
+- Base your classification strictly on how the headline itself portrays each entity — never rely on external reputation or world knowledge.
+- ANTI-OVERLABELING RULE: Do NOT force HERO or VILLAIN onto straight factual reporting. If an entity is presented neutrally as a factual actor, spokesperson, official, or backdrop without moral praise, blame, harm, or benefit, assign NEUTRAL.
+- Return at most 4 entities per headline, ordered by centrality. Return [] only if no concrete actors/entities appear.
 
-AGENCY  ->  "agency": [ {{ "name": "...", "role": ID }}, ... ]
-  2  ACTIVE    : Performs the action or drives the event described.
-  1  PASSIVE   : Receives the action or is acted upon.
-  3  MENTIONED : Present as context, location, or backdrop without clear active/passive role.
+CHARACTER_ROLES  ->  "character_roles": [ {{ "entity": "...", "role": RoleName }}, ... ]
+Use exact string name for "role":
+  - HERO        : Portrayed as solving a crisis, rescuing/protecting others, showing integrity/courage, or taking morally praised action.
+  - VILLAIN     : Portrayed as causing harm, threatening stability, attacking, abusing power, acting corruptly/unfairly, or deserving blame.
+  - VICTIM      : Portrayed as suffering harm, loss, displacement, injustice, or direct threat from an event, crisis, or another actor.
+  - BENEFICIARY : Portrayed as receiving relief, gains, protection, funding, or positive outcomes from a policy, event, or hero.
+  - NEUTRAL     : Mentioned factually (official action, statement, vote, talks, or context) with no clear moral/narrative valence.
+
+CONTRASTIVE EXAMPLES:
+- "Senate votes 54-46 to pass annual defense budget" -> Senate: NEUTRAL
+- "Firefighters rescue three children trapped in downtown blaze" -> Firefighters: HERO; three children: VICTIM
+- "New tax rebate brings relief to struggling working families" -> struggling working families: BENEFICIARY
+- "Tech giant accused of exploiting teen users for profit" -> Tech giant: VILLAIN; teen users: VICTIM
+- "ECB's Lane says 'too early to tell' impact of war" -> ECB's Lane: NEUTRAL
 
 HEADLINES TO ANALYZE:
 {items}
@@ -147,20 +159,31 @@ HEADLINES TO ANALYZE:
 {items}
 """
 
-GENRE_PROMPT = """
-You are a journalism genre classifier. Identify the editorial genre of each numbered headline.
+STANCE_PROMPT = """
+You are an expert in open-target stance detection for news headlines. For each numbered headline, identify the single main target (subject, policy, actor, or proposal) and determine the stance expressed toward that target.
 
-RULES:
+CRITICAL RULES:
 - Output JSON with key "analyses" containing one object per input headline in exact order, matching "id".
-- Select exactly 1 genre ID per headline.
+- Base your judgment strictly on the headline text — do not infer editorial ideology from external knowledge.
+- Separate tone from stance: dramatic or urgent wording about an event ("Fierce clash erupts over border bill") does NOT imply FAVOR or AGAINST if the headline does not take a side on the target itself -> classify as NEUTRAL.
+- Attribution rule:
+  - Set "attributed": true ONLY when "stance" is FAVOR or AGAINST AND that stance is explicitly attributed to a cited/quoted third-party source, critic, official, or speaker (e.g., "X says...", "Critics slam...", "'Terrible': Y attacks...").
+  - Set "attributed": false when the headline asserts FAVOR/AGAINST directly in its own voice without attribution, OR whenever "stance" is NEUTRAL.
 
-GENRE  ->  "genre": ID
-  1 INFORMATIVE   : Straight news reporting of events, announcements, or facts.
-  2 INVESTIGATIVE : Exposes misconduct, hidden facts, or in-depth accountability reporting.
-  3 ANALYTIC      : Explains causes, consequences, trends, or expert interpretation ("Why...", "How...").
-  4 EDITORIAL     : Opinion column, commentary, endorsement, or explicit value argument.
-  5 ENTERTAINMENT : Celebrity, lifestyle, sports, arts, or light human-interest feature.
-  6 OTHER         : Does not clearly fit any category above.
+STANCE  ->  "stance": {{ "target": "...", "stance": StanceName, "attributed": true/false }}
+  - target     : Concise noun phrase (1-5 words) naming the primary subject, policy, entity, or action evaluated.
+  - stance     :
+      FAVOR   = Supports, praises, endorses, defends, or frames the target positively.
+      AGAINST = Opposes, criticizes, attacks, warns against, or frames the target negatively.
+      NEUTRAL = Straight factual reporting, balanced coverage, or genuine open question with no clear leaning.
+  - attributed : Boolean (true if FAVOR/AGAINST is reported from a cited speaker/group; false otherwise).
+
+CONTRASTIVE EXAMPLES:
+- "Senate passes border bill in 54-46 vote" -> target: "border bill", stance: "NEUTRAL", attributed: false
+- "Why the carbon tax fails working families" -> target: "carbon tax", stance: "AGAINST", attributed: false
+- "New transit plan promises faster, cleaner commutes" -> target: "new transit plan", stance: "FAVOR", attributed: false
+- "Trump's rhetoric inappropriate for a US president, Albanese says" -> target: "Trump's rhetoric", stance: "AGAINST", attributed: true
+- "Fierce clash erupts in Congress over healthcare subsidy" -> target: "healthcare subsidy", stance: "NEUTRAL", attributed: false
 
 HEADLINES TO ANALYZE:
 {items}
@@ -171,9 +194,9 @@ MACRO_TASK_SPECS: Dict[str, Dict[str, Any]] = {
         "prompt": BIAS_TONE_PROMPT,
         "fields": ("bias", "tone"),
     },
-    "AGENCY": {
-        "prompt": AGENCY_PROMPT,
-        "fields": ("agency",),
+    "CHARACTER_ROLES": {
+        "prompt": CHARACTER_ROLES_PROMPT,
+        "fields": ("character_roles",),
     },
     "FRAMING": {
         "prompt": FRAMING_PROMPT,
@@ -183,19 +206,19 @@ MACRO_TASK_SPECS: Dict[str, Dict[str, Any]] = {
         "prompt": FOCUS_PROMPT,
         "fields": ("focus",),
     },
-    "GENRE": {
-        "prompt": GENRE_PROMPT,
-        "fields": ("genre",),
+    "STANCE": {
+        "prompt": STANCE_PROMPT,
+        "fields": ("stance",),
     },
 }
 
 DEFAULT_ITEM_PAYLOAD: Dict[str, Any] = {
     "bias": [],
     "tone": 1,
-    "agency": [],
+    "character_roles": [],
     "framing": 6,
     "focus": [14],
-    "genre": 6,
+    "stance": {"target": "", "stance": "NEUTRAL", "attributed": False},
 }
 
 
@@ -212,9 +235,10 @@ def _build_task_models(output_model: Type[BaseModel]) -> Dict[str, tuple[Type[Ba
             finfo = item_cls.model_fields[fname]
             field_defs[fname] = (finfo.annotation, finfo)
 
-        sub_item_cls = create_model(f"{task_name.title()}ItemModel", **field_defs)
+        clean_name = task_name.title().replace("_", "")
+        sub_item_cls = create_model(f"{clean_name}ItemModel", **field_defs)
         sub_resp_cls = create_model(
-            f"{task_name.title()}BatchResponse",
+            f"{clean_name}BatchResponse",
             analyses=(List[sub_item_cls], ...),
         )
         built[task_name] = (sub_resp_cls, resolve_schema(sub_resp_cls.model_json_schema()))
@@ -292,7 +316,9 @@ class FramingAnalyzer(ABC):
         active_tasks = [t.upper() for t in tasks] if tasks else list(MACRO_TASK_SPECS.keys())
         unknown = [t for t in active_tasks if t not in MACRO_TASK_SPECS]
         if unknown:
-            raise ValueError(f"Unknown macro-tasks: {unknown}. Valid tasks: {list(MACRO_TASK_SPECS.keys())}")
+            raise ValueError(
+                f"Unknown macro-tasks: {unknown}. Valid tasks: {list(MACRO_TASK_SPECS.keys())}"
+            )
 
         semaphore = asyncio.Semaphore(self.max_concurrency)
         task_results = await asyncio.gather(
