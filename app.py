@@ -132,33 +132,42 @@ def search():
             print(f"CRITICAL ERROR ({e}).")
             analyses = []
 
+        analysis_by_idx = {an.headline_index: an for an in analyses}
+
         result = []
         for i, a in enumerate(articles):
-            analysis = analyses[i] if i < len(analyses) else None
+            analysis = analysis_by_idx.get(i)
 
             frame_val = "OTHER"
-            actors_val = []
+            character_roles_val = []
             biases_val = {}
             focuses_val = []
-            genre_val = "OTHER"
+            stance_val = {"target": "", "stance": "NEUTRAL", "attributed": False}
             sentiment_val = ["NEUTRAL"]
-            intensity_val = 3
+            intensity_val = 1
 
             if analysis:
                 if hasattr(analysis, "frame") and analysis.frame:
                     frame_val = analysis.frame.name
-                if hasattr(analysis, "agencies") and analysis.agencies:
-                    actors_val = [{"name": e.name, "role": e.role.name} for e in analysis.agencies]
+                if hasattr(analysis, "character_roles") and analysis.character_roles:
+                    character_roles_val = [
+                        {"entity": r.entity, "role": r.role.name}
+                        for r in analysis.character_roles
+                    ]
                 if hasattr(analysis, "focus") and analysis.focus:
                     focuses_val = [f.name for f in analysis.focus]
-                if hasattr(analysis, "genre") and analysis.genre:
-                    genre_val = analysis.genre.name
+                if hasattr(analysis, "stance") and analysis.stance:
+                    stance_val = {
+                        "target": analysis.stance.target,
+                        "stance": analysis.stance.stance.name,
+                        "attributed": bool(analysis.stance.attributed),
+                    }
                 if hasattr(analysis, "tone_intensity"):
                     intensity_val = analysis.tone_intensity
                 if hasattr(analysis, "emotions") and analysis.emotions:
                     sentiment_val = [e.label.name for e in analysis.emotions]
                 if hasattr(analysis, "biases") and analysis.biases:
-                    biases_val = {b.name: score for b, score in analysis.biases.items()} if analysis.biases else {}
+                    biases_val = {b.name: score for b, score in analysis.biases.items()}
 
             result.append({
                 "title": a.title,
@@ -169,10 +178,10 @@ def search():
                 "sentiment": sentiment_val,
                 "frame": frame_val,
                 "tone_intensity": intensity_val,
-                "actors": actors_val,
+                "character_roles": character_roles_val,
                 "biases": biases_val,
                 "focuses": focuses_val,
-                "genre": genre_val,
+                "stance": stance_val,
             })
 
         return jsonify({"articles": result})
