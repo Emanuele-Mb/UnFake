@@ -17,6 +17,7 @@ export const DOM = {
     get feedbackSection()   { return document.getElementById("feedback-section"); }
 };
 
+// Renders placeholder skeleton cards while articles are loading
 export function showSkeletons() {
     if (!DOM.headlinesList) return;
     DOM.headlinesList.innerHTML = `
@@ -32,6 +33,7 @@ export function showSkeletons() {
         if (DOM.analysisCol) DOM.analysisCol.style.display = "none";
 }
 
+// Builds sidebar checkboxes for filtering by media source and detected sentiment
 export function buildFilters() {
     if (!DOM.sourceFilters || !DOM.sentimentFilters) return;
 
@@ -45,17 +47,19 @@ export function buildFilters() {
     const tradSelected = traditionalSources.length > 0 && traditionalSources.every(s => state.selectedSources.includes(s));
     const webSelected = webSources.length > 0 && webSources.every(s => state.selectedSources.includes(s));
 
+    // Safely re-renders results and rebuilds filter state on toggle
     const safeUpdate = () => {
         try {
             renderResults();
         } catch (err) {
-            console.warn("Chart.js ha bloccato il render. Resetto la vista.", err);
+            console.warn("Chart.js blocked render. Resetting view.", err);
             if (DOM.headlinesList) DOM.headlinesList.innerHTML = `<p style="padding: 20px; color: #666;">No sources selected. Select a source on the left.</p>`;
             if (DOM.headlinesCount) DOM.headlinesCount.textContent = "Headlines (0)";
         }
         buildFilters();
     };
 
+    // Master source group toggles (All, Traditional, New Media)
     const masterTogglesContainer = document.createElement("div");
     masterTogglesContainer.style.display = "flex";
     masterTogglesContainer.style.flexDirection = "column";
@@ -110,6 +114,7 @@ export function buildFilters() {
 
     DOM.sourceFilters.appendChild(masterTogglesContainer);
 
+    // Render individual source checkboxes split into Traditional and New Media columns
     const columnsContainer = document.createElement("div");
     columnsContainer.style.display = "grid";
     columnsContainer.style.gridTemplateColumns = "1fr 1fr";
@@ -163,6 +168,7 @@ export function buildFilters() {
     columnsContainer.appendChild(renderCategoryColumn(webSources, "New Media"));
     DOM.sourceFilters.appendChild(columnsContainer);
 
+    // Build sentiment filter checkboxes
     const emotionsSet = new Set();
     state.allArticles.forEach(a => {
         if (Array.isArray(a.sentiment)) {
@@ -207,6 +213,7 @@ export function buildFilters() {
     });
 }
 
+// Filters articles according to active selections and updates cards, charts, and summary panels
 export function renderResults() {
     const filtered = state.allArticles.filter(a =>
     state.selectedSources.includes(a.source) &&
@@ -231,11 +238,13 @@ export function renderResults() {
     renderBiases(filtered);
 }
 
+// Maps a narrative role string to a valid CSS modifier slug
 function roleClass(role) {
     const key = (role || "NEUTRAL").toLowerCase();
     return ["hero", "villain", "victim", "beneficiary", "neutral"].includes(key) ? key : "neutral";
 }
 
+// Generates the HTML badge for an article's stance and target
 function buildStanceTag(stanceObj) {
     const stance = (stanceObj?.stance || "NEUTRAL").toUpperCase();
     const target = stanceObj?.target || "";
@@ -262,6 +271,59 @@ function buildStanceTag(stanceObj) {
     </span>`;
 }
 
+// Formats an ISO timestamp string into local HH:MM time
+function formatPublishedTime(isoStr) {
+    if (!isoStr) return "";
+    const dt = new Date(isoStr);
+    if (Number.isNaN(dt.getTime())) return "";
+    return dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// Extracts a concise 1-2 word topic label for breaking news drill-down buttons
+function buildShortTopicLabel(article) {
+    const clean = (s) =>
+    String(s || "")
+    .replace(/[«»"'“”()[\]:;!?.,]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+    // Prefer a short stance target if available
+    const target = clean(article.stance?.target);
+    if (target) {
+        const targetWords = target.split(" ").filter(Boolean);
+        if (targetWords.length >= 1 && targetWords.length <= 2) {
+            return targetWords.join(" ");
+        }
+    }
+
+    // Fall back to the primary narrative character entity
+    const roles = article.character_roles || [];
+    if (roles.length > 0 && roles[0].entity) {
+        const entityWords = clean(roles[0].entity).split(" ").filter(Boolean);
+        if (entityWords.length > 0) {
+            return entityWords.slice(0, 2).join(" ");
+        }
+    }
+
+    // Strip breaking-news ticker prefixes and extract up to two non-stopword keywords
+    let text = String(article.headline || "")
+    .replace(/^(guerra|ultim['’]ora|ultime notizie|breaking news|breaking|diretta|live|aggiornamenti)[\s,.:;-]+/gi, "")
+    .trim();
+    text = clean(text);
+
+    const stop = new Set([
+        "il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "di", "a", "da", "in", "con", "su", "per", "tra", "fra", "e", "o", "che", "ha", "ho", "hai", "hanno",
+        "the", "a", "an", "of", "to", "in", "on", "for", "with", "and", "or", "is", "are", "as", "at", "by", "from"
+    ]);
+    const words = text.split(" ").filter(w => w.length > 1 && !stop.has(w.toLowerCase()));
+    if (words.length > 0) {
+        return words.slice(0, 2).join(" ");
+    }
+
+    return text.split(" ").slice(0, 2).join(" ") || "Topic";
+}
+
+// Constructs the DOM element for an individual analyzed headline card
 export function buildCard(article) {
     const NEGATIVE_EMOTIONS = new Set(["ANGER", "ANNOYANCE", "DISAPPOINTMENT", "DISAPPROVAL", "DISGUST", "EMBARRASSMENT", "FEAR", "GRIEF", "NERVOUSNESS", "REMORSE", "SADNESS"]);
     const POSITIVE_EMOTIONS = new Set(["ADMIRATION", "AMUSEMENT", "APPROVAL", "CARING", "DESIRE", "EXCITEMENT", "GRATITUDE", "JOY", "LOVE", "OPTIMISM", "PRIDE", "RELIEF"]);
@@ -278,7 +340,7 @@ export function buildCard(article) {
     let headlineHTML = esc(article.headline);
     const roles = article.character_roles || [];
 
-    // Highlight entities inside headline (longest first to avoid partial overlap)
+    // Highlight entities inside the headline (longest first to avoid partial overlaps)
     const sortedRoles = [...roles].sort((a, b) => b.entity.length - a.entity.length);
     sortedRoles.forEach(item => {
         const escapedEntity = esc(item.entity);
@@ -309,8 +371,26 @@ export function buildCard(article) {
     .map(f => `<span class="focus-tag"><span class="tooltip-wrapper" data-tooltip="${esc(tagTooltip('focus', f))}">${esc(String(f).replace(/_/g, " "))}</span></span>`)
     .join("");
 
-    const urlLine = article.url
-    ? `<div class="card-url"><a href="${esc(article.url)}" target="_blank" rel="noopener">Read original article ↗</a></div>`
+    const timeStr = state.isBreakingMode ? formatPublishedTime(article.published_at) : "";
+    const timeBadge = timeStr
+    ? `<span style="font-size: 0.78rem; color: #64748b; margin-left: 6px;">· ${esc(timeStr)}</span>`
+    : "";
+
+    const shortLabel = state.isBreakingMode ? buildShortTopicLabel(article) : "";
+    const compareBtn = state.isBreakingMode
+    ? `<button
+    type="button"
+    class="compare-coverage-btn"
+    data-headline="${esc(article.headline)}"
+    data-short-label="${esc(shortLabel)}"
+    >Compare coverage ↗</button>`
+    : "";
+
+    const urlLine = (article.url || compareBtn)
+    ? `<div class="card-url" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+    ${article.url ? `<a href="${esc(article.url)}" target="_blank" rel="noopener">Read original article ↗</a>` : "<span></span>"}
+    ${compareBtn}
+    </div>`
     : "";
 
     const card = document.createElement("article");
@@ -320,6 +400,7 @@ export function buildCard(article) {
     <div class="source-info">
     <div class="source-avatar">${esc(article.source.charAt(0))}</div>
     <span class="source-name">${esc(article.source)}</span>
+    ${timeBadge}
     </div>
     <div class="sentiment-badge ${badgeClass}">${icon} ${esc(displaySentiment)}</div>
     </div>
@@ -361,6 +442,7 @@ export function buildCard(article) {
         return card;
 }
 
+// Renders the tone intensity progress bar for an article card
 export function buildStarRating(article) {
     const intensity = article.tone_intensity || 1;
     const colors = {
@@ -383,6 +465,7 @@ export function buildStarRating(article) {
     </div>`;
 }
 
+// Generates color-coded bias chips with severity levels
 export function buildBiasTags(biasesObj) {
     if (!biasesObj || Object.keys(biasesObj).length === 0) {
         return '<span style="font-size: 12px; color: #64748b; font-style: italic;">No bias detected</span>';
@@ -407,6 +490,7 @@ export function buildBiasTags(biasesObj) {
     }).join('');
 }
 
+// Aggregates and renders the top narrative entities and their dominant roles
 export function renderCharacterRoles(articles) {
     const entityStats = {};
 
@@ -429,7 +513,6 @@ export function renderCharacterRoles(articles) {
     if (listEl) {
         listEl.innerHTML = top.length > 0
         ? top.map(([entity, stats]) => {
-            // Prefer non-neutral dominant role if tied, otherwise highest count
             const dominantRole = Object.entries(stats.roles)
             .sort((a, b) => b[1] - a[1] || (a[0] === "NEUTRAL" ? 1 : -1))[0][0];
             const slug = roleClass(dominantRole);
@@ -444,6 +527,7 @@ export function renderCharacterRoles(articles) {
     }
 }
 
+// Aggregates and renders the most frequent biases across filtered articles
 export function renderBiases(articles) {
     const counts = {};
     articles.forEach(a => {
@@ -468,6 +552,7 @@ export function renderBiases(articles) {
     }
 }
 
+// Resets the feedback form inputs and active rating state
 export function resetFeedbackForm() {
     state.feedbackRating = null;
     const succ = document.getElementById("feedback-success");
