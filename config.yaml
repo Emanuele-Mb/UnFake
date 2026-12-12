@@ -32,5 +32,5 @@ llm_framing_analyzer:
 # HuggingFace model used (BERT or roBERTa) to detect emotional tone of the headlines at run time
 hf_emotions_detector:
   model: ./models/roberta-go-emotions
-  batch_size: 32
-  secondary_threshold: 0.02
+  batch_size: 21
+  secondary_threshold: 0.08
